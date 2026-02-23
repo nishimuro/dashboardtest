@@ -1,0 +1,192 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>歩留まりダッシュボード</title>
+  <link rel="stylesheet" href="{% static 'dashboard/css/dashboard.css' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+JP:wght@300;400;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <button class="sidebar-toggle" id="sidebarToggle" aria-label="サイドバー開閉">
+      <span></span><span></span><span></span>
+    </button>
+    <span class="logo-badge">YIELD MONITOR</span>
+    <h1>歩留まりダッシュボード</h1>
+  </div>
+  <div class="header-meta">最終更新: {{ latest_date }}</div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar">
+    {% for group in sidebar_links %}
+    <div class="sidebar-section-label">{{ group.category }}</div>
+    {% for link in group.links %}
+    <a href="{{ link.url }}" class="sidebar-link">
+      <span class="sidebar-icon">{{ link.icon }}</span>
+      <span class="sidebar-label">{{ link.label }}</span>
+    </a>
+    {% endfor %}
+    {% endfor %}
+  </nav>
+
+  <main class="main-content">
+
+    <!-- 工程フィルター -->
+    <div class="filter-bar">
+      <span class="filter-label">工程フィルター</span>
+      <div class="filter-buttons" id="filterButtons">
+        <button class="filter-btn active" data-process="__all__">すべて</button>
+        {% for item in latest_yields %}
+        <button class="filter-btn active" data-process="{{ item.process }}">{{ item.process }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- KPIカード -->
+    <div class="section-label">工程別 最新歩留まり</div>
+    <div class="kpi-row">
+      {% for item in latest_yields %}
+      <div class="kpi-card" data-process="{{ item.process }}" style="--card-accent: {% cycle 'rgba(56,189,248,1)' 'rgba(52,211,153,1)' 'rgba(251,191,36,1)' 'rgba(248,113,113,1)' 'rgba(167,139,250,1)' %}">
+        <div class="kpi-label">{{ item.process }}</div>
+        <div class="kpi-value {% if item.rate >= item.target %}good{% elif item.rate >= 80 %}warn{% else %}bad{% endif %}">
+          {{ item.rate }}<small style="font-size:14px">%</small>
+        </div>
+        <div class="kpi-sub">目標: {{ item.target }}%</div>
+        <div class="kpi-bar">
+          <div class="kpi-bar-fill" style="width: {% widthratio item.rate item.target 100 %}%"></div>
+        </div>
+      </div>
+      {% endfor %}
+      <div class="kpi-card" style="--card-accent: rgba(56,189,248,1)">
+        <div class="kpi-label">TARGET</div>
+        <div class="kpi-value" style="color:var(--accent)">
+          {{ target_rate }}<small style="font-size:14px">%</small>
+        </div>
+        <div class="kpi-sub">全工程共通目標</div>
+      </div>
+    </div>
+
+    <!-- メインスロット（大） -->
+    <div class="section-label">メイングラフ</div>
+    <div class="chart-card">
+      <div class="slot-btn-row">
+        <button class="slot-btn active" data-slot="main" data-chart="bar">棒グラフ</button>
+        <button class="slot-btn" data-slot="main" data-chart="line">折れ線</button>
+        <button class="slot-btn" data-slot="main" data-chart="polar">ポーラー</button>
+        <button class="slot-btn" data-slot="main" data-chart="bubble">バブル</button>
+        <div class="slot-chart-title" id="mainTitle">工程別 歩留まり推移（棒チャート）</div>
+        <div class="target-badge">目標ライン {{ target_rate }}%</div>
+      </div>
+      <div class="chart-wrap chart-wrap-main">
+        <canvas id="mainChart"></canvas>
+      </div>
+      <div class="date-slider-wrap">
+        <div class="date-slider-labels">
+          <span id="mainSliderStart"></span>
+          <span id="mainSliderEnd"></span>
+        </div>
+        <div class="range-wrap">
+          <input type="range" class="date-slider" id="mainSliderL" min="0" step="1">
+          <input type="range" class="date-slider" id="mainSliderR" min="0" step="1">
+        </div>
+      </div>
+    </div>
+
+    <!-- サブスロット（小）2枚横並び -->
+    <div class="section-label">サブグラフ</div>
+    <div class="chart-row-2col">
+      <div class="chart-card">
+        <div class="slot-btn-row">
+          <button class="slot-btn active" data-slot="sub1" data-chart="line">折れ線</button>
+          <button class="slot-btn" data-slot="sub1" data-chart="bar">棒グラフ</button>
+          <button class="slot-btn" data-slot="sub1" data-chart="polar">ポーラー</button>
+          <button class="slot-btn" data-slot="sub1" data-chart="bubble">バブル</button>
+        </div>
+        <div class="chart-wrap"><canvas id="sub1Chart"></canvas></div>
+        <div class="date-slider-wrap">
+          <div class="date-slider-labels">
+            <span id="sub1SliderStart"></span>
+            <span id="sub1SliderEnd"></span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" class="date-slider" id="sub1SliderL" min="0" step="1">
+            <input type="range" class="date-slider" id="sub1SliderR" min="0" step="1">
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="slot-btn-row">
+          <button class="slot-btn active" data-slot="sub2" data-chart="polar">ポーラー</button>
+          <button class="slot-btn" data-slot="sub2" data-chart="bar">棒グラフ</button>
+          <button class="slot-btn" data-slot="sub2" data-chart="line">折れ線</button>
+          <button class="slot-btn" data-slot="sub2" data-chart="bubble">バブル</button>
+        </div>
+        <div class="chart-wrap"><canvas id="sub2Chart"></canvas></div>
+        <div class="date-slider-wrap">
+          <div class="date-slider-labels">
+            <span id="sub2SliderStart"></span>
+            <span id="sub2SliderEnd"></span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" class="date-slider" id="sub2SliderL" min="0" step="1">
+            <input type="range" class="date-slider" id="sub2SliderR" min="0" step="1">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- イベントタイムライン -->
+    <div class="section-label">イベントタイムライン</div>
+    <div class="timeline-card">
+      <div class="timeline-scroll">
+        {% for day in timeline %}
+        <div class="timeline-col">
+          <div class="timeline-date">{{ day.date }}</div>
+          <div class="timeline-line">
+            {% if day.events %}<div class="timeline-dot"></div>{% endif %}
+          </div>
+          <div class="timeline-events">
+            {% for event in day.events %}
+            <div class="event-card"
+                 style="background:{{ event.color.bg }};
+                        border-color:{{ event.color.border }};">
+              <div class="event-category" style="color:{{ event.color.text }};">{{ event.category }}</div>
+              <div class="event-title">{{ event.title }}</div>
+              <div class="event-detail">{{ event.detail }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<footer>YIELD DASHBOARD &nbsp;|&nbsp; PHASE 3 &nbsp;|&nbsp; CSV DATA SOURCE</footer>
+
+<script>
+  const DATES           = {{ dates_json|safe }};
+  const BAR_DATASETS    = {{ bar_datasets_json|safe }};
+  const LINE_DATASETS   = {{ line_datasets_json|safe }};
+  const POLAR_LABELS    = {{ polar_labels_json|safe }};
+  const POLAR_DATA      = {{ polar_data_json|safe }};
+  const POLAR_COLORS    = {{ polar_colors_json|safe }};
+  const BUBBLE_DATASETS = {{ bubble_datasets_json|safe }};
+  const PROCESSES       = {{ processes_json|safe }};
+  const TARGET          = {{ target_data_json|safe }};
+  const TARGET_RATE     = {{ target_rate }};
+</script>
+<script src="{% static 'dashboard/js/dashboard.js' %}"></script>
+
+</body>
+</html>
